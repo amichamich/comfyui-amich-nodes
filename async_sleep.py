@@ -1,9 +1,11 @@
 """Provides a ComfyUI node to suspend a workflow execution asynchronously."""
 
 import asyncio
+import time
 from typing_extensions import override
 
 from comfy_api.latest import ComfyExtension, io
+from comfy.utils import ProgressBar
 
 
 class AsyncSleep(io.ComfyNode):
@@ -30,7 +32,6 @@ class AsyncSleep(io.ComfyNode):
                     default=1.0,
                     min=0.0,
                     step=0.1,
-                    lazy=True,
                     tooltip="Duration of time to sleep in seconds.",
                 ),
             ],
@@ -51,8 +52,16 @@ class AsyncSleep(io.ComfyNode):
         )
 
     @classmethod
-    async def execute(cls, input, seconds) -> io.NodeOutput:
-        await asyncio.sleep(seconds)
+    async def execute(cls, input, seconds: float) -> io.NodeOutput:
+        # if seconds <= 0.0, this node yields execution then keeps going.
+        started = time.monotonic()
+        goal = started + seconds
+        progress = ProgressBar(max(seconds, 0.0))
+        while True:
+            progress.update_absolute(time.monotonic() - started)
+            await asyncio.sleep(max(min(goal - time.monotonic(), 0.1), 0.0))
+            if time.monotonic() >= goal:
+                break
         return io.NodeOutput(input)
 
 
